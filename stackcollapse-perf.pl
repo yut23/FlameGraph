@@ -442,7 +442,7 @@ while (1) {
 				s/\[.*?\]//g;
 				s/^\s*//g;
 				s/\s*$//g;
-				$func.=':'.$_ unless $_ eq "";
+				$func.=' ('.$_.')' unless $_ eq "";
 			}
 
 			push @inline, $func;
