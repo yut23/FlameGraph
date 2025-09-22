@@ -198,11 +198,18 @@ my $pname;
 my $m_pid;
 my $m_tid;
 my $m_period;
+my $next_line;
+my $curr_line;
 
 #
 # Main loop
 #
-while (defined($_ = <>)) {
+$next_line = <>;
+while (1) {
+	$curr_line = $next_line;
+	$next_line = <>;
+	$_ = $curr_line;
+	last unless defined($_);
 
 	# find the name of the process launched by perf, by stepping backwards
 	# over the args to find the first non-option (no dash):
@@ -296,11 +303,26 @@ while (defined($_ = <>)) {
 	#
 	# stack line
 	#
-	} elsif (/^\s*(\w+)\s*(.+) \((.*)\)/) {
+	} else {
+		my ($pc, $rawfunc, $mod);
+		if (/^\s*(\w+)\s*(.+) \((.*)\)/) {
+			($pc, $rawfunc, $mod) = ($1, $2, $3);
+		} elsif ($srcline_in_input) {
+			# (inlined) sometimes ends up on the second line after the source file
+			if (($pc, $rawfunc) = /^\s*(\w+)\s*(.+)/) {
+				if ($next_line =~ /^  (.*) \((inlined)\)/) {
+					($next_line, $mod) = ($1, $2);
+					#print STDERR "stack line: pc='$pc', raw_func='$rawfunc', next_line='$next_line', mod='$mod'\n"
+				}
+			}
+		}
+		if (!defined($mod)) {
+			warn "Unrecognized line: $_";
+			next;
+		}
+
 		# ignore filtered samples
 		next if not $pname;
-
-		my ($pc, $rawfunc, $mod) = ($1, $2, $3);
 
 		if ($show_inline == 1 && $mod !~ m/(perf-\d+.map|kernel\.|\[[^\]]+\])/) {
 			my $inlineRes = inline($pc, $rawfunc, $mod);
@@ -413,7 +435,9 @@ while (defined($_ = <>)) {
 			#   |         ffffffff814f9302 up_write+0x32 ([kernel.kallsyms])
 			#   |   [kernel.kallsyms][ffffffff814f9302]
 			if($srcline_in_input and not $is_unknown){
-				$_ = <>;
+				$curr_line = $next_line;
+				$next_line = <>;
+				$_ = $curr_line;
 				chomp;
 				s/\[.*?\]//g;
 				s/^\s*//g;
@@ -425,8 +449,6 @@ while (defined($_ = <>)) {
 		}
 
 		unshift @stack, @inline;
-	} else {
-		warn "Unrecognized line: $_";
 	}
 }
 
